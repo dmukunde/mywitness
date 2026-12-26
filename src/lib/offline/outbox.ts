@@ -17,7 +17,8 @@ export type OutboxTable =
   | "people"
   | "areas"
   | "return_visits"
-  | "scheduled_ministry_events";
+  | "scheduled_ministry_events"
+  | "conversations";
 
 export interface OutboxOp {
   id: string;

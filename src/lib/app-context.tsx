@@ -280,8 +280,11 @@ interface AppContextValue {
   ) => Promise<void>;
   createReturnVisit: (
     visit: Omit<ReturnVisit, "id" | "user_id" | "created_at" | "updated_at" | "is_demo">,
-    opts?: { allowDuplicate?: boolean; clientId?: string }
+    /** `person` is for someone saved a moment ago, who may not be in the list yet. */
+    opts?: { allowDuplicate?: boolean; clientId?: string; person?: Person }
   ) => Promise<ReturnVisit>;
+  /** Saves a short conversation note. Works with no signal. */
+  addConversationNote: (note: Conversation) => Promise<void>;
   saveBibleStudy: (
     form: BibleStudyFormData,
     existingId?: string,
@@ -782,8 +785,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
         }
       }
       setConversations(
-        ((convRes.data as Conversation[]) || []).map((c) => ({
+        applyOps((convRes.data as Conversation[]) || [], waiting, "conversations").map((c) => ({
           ...c,
+          person: c.person ?? peopleShown.find((p) => p.id === c.person_id) ?? null,
           scriptures: (scriptureByConv[c.id] || []).map((s) => ({
             id: s.id,
             conversation_id: c.id,
@@ -947,6 +951,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         sessions: applyOps(snapshot.data.sessions, ops, "ministry_sessions"),
         people: applyOps(snapshot.data.people, ops, "people"),
         areas: applyOps(snapshot.data.areas, ops, "areas"),
+        conversations: applyOps(snapshot.data.conversations, ops, "conversations"),
         returnVisits: applyOps(snapshot.data.returnVisits, ops, "return_visits"),
         ministryEvents: applyOps(
           snapshot.data.ministryEvents,
@@ -2967,7 +2972,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         ReturnVisit,
         "id" | "user_id" | "created_at" | "updated_at" | "is_demo"
       >,
-      opts?: { allowDuplicate?: boolean; clientId?: string }
+      opts?: { allowDuplicate?: boolean; clientId?: string; person?: Person }
     ) => {
       if (demoMode && opts?.clientId) {
         const repeat = loadDemoData().returnVisits.find((r) => r.id === opts.clientId);
@@ -3067,7 +3072,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
           );
         }
 
-        const shown = withVisitDetails(built.visit.row, people, conversations);
+        const known =
+          opts?.person && !people.some((p) => p.id === opts.person!.id)
+            ? [...people, opts.person]
+            : people;
+        const shown = withVisitDetails(built.visit.row, known, conversations);
         const replacedIds = new Set(supersedeIds);
         await queueChanges(
           ops,
@@ -3079,7 +3088,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
               ),
             ]);
             setMinistryEvents((prev) => [
-              withEventPerson(built.event.row, people),
+              withEventPerson(built.event.row, known),
               ...prev.map((e) =>
                 e.return_visit_id && replacedIds.has(e.return_visit_id)
                   ? { ...e, status: "rescheduled" as const }
@@ -3174,6 +3183,51 @@ export function AppProvider({ children }: { children: ReactNode }) {
       returnVisits,
       user,
     ]
+  );
+
+  const addConversationNote = useCallback(
+    async (note: Conversation) => {
+      if (demoMode) {
+        const data = loadDemoData();
+        if (!data.conversations.some((c) => c.id === note.id)) {
+          data.conversations = [note, ...data.conversations];
+        }
+        saveDemoData(data);
+        applyDemo(data);
+        return;
+      }
+      // The same save seen twice (a double tap): it is already on its way.
+      if (conversations.some((c) => c.id === note.id)) return;
+      // Only the table's own columns are sent.
+      const { person: _person, scriptures: _scriptures, ...row } = note;
+      void _person;
+      void _scriptures;
+      const { is_demo: _demo, created_at: _created, updated_at: _updated, ...payload } = row;
+      void _demo;
+      void _created;
+      void _updated;
+      if (canQueueChanges()) {
+        await queueChanges(
+          [
+            createOp({
+              table: "conversations",
+              kind: "insert",
+              rowId: note.id,
+              payload: { ...payload, user_id: user!.id },
+              row: row as unknown as Record<string, unknown>,
+            }),
+          ],
+          () => setConversations((prev) => [note, ...prev])
+        );
+        return;
+      }
+      const { error } = await createClient()
+        .from("conversations")
+        .insert({ ...payload, user_id: user!.id });
+      if (error && error.code !== "23505") throw error;
+      await refresh();
+    },
+    [applyDemo, canQueueChanges, conversations, demoMode, queueChanges, refresh, user]
   );
 
   const updateReturnVisit = useCallback(
@@ -4105,6 +4159,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setMinistryDays,
     updateReturnVisit,
     createReturnVisit,
+    addConversationNote,
     saveBibleStudy,
     saveStudySession,
     updateBibleStudyStatus,
