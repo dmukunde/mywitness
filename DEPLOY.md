@@ -42,6 +42,7 @@ In Supabase → **SQL Editor** → New query → paste and run each file **in or
 | 018 | `018_data_api_grants.sql` | Explicit Data API grants for every table (needed for new Supabase projects) |
 | 019 | `019_ministry_days.sql` | Ministry days on people; merge combines days |
 | 020 | `020_ai_usage_limits.sql` | Voice-note fair-use limits (usage log + server-only check functions) |
+| 022 | `022_study_covering.sql` | `bible_studies.covering`: which studies are covered for someone else, so they can be handed back and removed |
 | 021 | `021_delete_person.sql` | `delete_person_permanently()`: deletes an ARCHIVED person and everything about them in one step (People → Show archived → Delete) |
 
 Every migration file is written to be safe to re-run (`IF NOT EXISTS` / `ON CONFLICT DO NOTHING`), but **don't blindly rerun them against a project that's already up to date** — check first. To see what a given project already has, open **Supabase → Table Editor** and confirm: does `bible_studies` exist (005)? Does `people` have a `phone_number` column (007)? Does `bible_studies` have an `archived_at` column (010)? Does `user_settings` have `service_year_start_month` (011)? Does `study_notes` exist (012)? If all of those are present, the project is fully migrated — only run whichever numbered files are missing, in order.
@@ -214,3 +215,18 @@ When the study is back, the covering person uses the same page (or **Send an upd
 Limits to know: a link cannot be switched off once sent (the page only shows "this handover ended on …" after the end date); there is no live sync; the phone remembers who it is covering for, and what it has handed over, only in the browser (`src/lib/handover-store.ts`), so clearing the browser loses those notes but not the studies. Everything read from a link is validated and length-limited (`decodeHandover` / `decodeReply`, covered by tests). A link that needs a sign-in is put aside and reopened after sign-in.
 
 **Someone who has the app on their home screen.** On an iPhone a link tapped in WhatsApp opens in Safari, which keeps its data separate from the home-screen app (so it is not signed in), and Apple gives web apps no way to claim links, so a link cannot open the installed app directly. Instead: the handover and update pages offer **Copy this link** (with "Or sign in here" as a backup), and the Bible Studies page has **Got a handover link? Paste it here** (`src/components/HandoverPaste.tsx`): paste the whole message or just the link and it opens the right screen in the app, already signed in (`locateHandoverLink` in `src/lib/handover.ts` builds the address from the checked token only, never from the pasted text). On Android the manifest asks for the installed app to take the link (`handle_links`, `launch_handler`); that is untested here.
+
+## Keeping the free database from pausing
+
+Supabase can pause a free project after about a week of very little activity. Two things use the database on their own:
+
+1. The `mywitness-reminders` job in Supabase (every minute, see the reminders section): it calls `/api/reminders/dispatch`, which reads the database.
+2. A backup that does not depend on it: a daily Vercel cron in `vercel.json` (06:00 UTC, 9am in Uganda) calling the same address. Vercel sends `CRON_SECRET` with it automatically. See **Vercel -> Project -> Settings -> Cron Jobs** for the last run.
+
+This makes a pause very unlikely but Supabase does not promise it on the free plan; only a paid plan does. To check the first job: `select status_code, created from net._http_response order by created desc limit 3;` (200, with times from the last few minutes).
+
+## Handing a study back
+
+**Hand back and remove from my app** (on a covered study, or offered after sending an update) permanently deletes the covered study and its notes; it also deletes the student when the handover is what added them and there is no other study with them (`shouldRemovePerson`). Someone who was already in their people stays. It needs internet. After the handover's last day the link page no longer shows the student's details (they are still inside the link).
+
+When a handover or update arrives for someone this account already studies with, it asks "is this the same <name>?" and updates that study instead of making a second one (`findSameStudies`).

@@ -23,7 +23,13 @@ import {
 import { ContactButtons } from "@/components/ContactButtons";
 import { HandOverSheet } from "@/components/HandOverSheet";
 import { HandoverReplyForm } from "@/components/HandoverReplyForm";
-import { clearHandedOver, getCovering, getHandedOver } from "@/lib/handover-store";
+import {
+  clearCovering,
+  clearHandedOver,
+  getCovering,
+  getHandedOver,
+} from "@/lib/handover-store";
+import { describeHandBack, readCovering, shouldRemovePerson } from "@/lib/handover";
 import { PersonPhotoGallery } from "@/components/PersonPhotoGallery";
 import {
   statusAfterScheduling,
@@ -46,6 +52,7 @@ export default function BibleStudyProfilePage() {
     saveBibleStudy,
     archiveBibleStudy,
     displayName,
+    removeCoveredStudy,
   } = useApp();
 
   const study = bibleStudies.find((s) => s.id === params.id);
@@ -70,6 +77,8 @@ export default function BibleStudyProfilePage() {
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [handingOver, setHandingOver] = useState(false);
   const [sendingUpdate, setSendingUpdate] = useState(false);
+  const [handingBack, setHandingBack] = useState(false);
+  const [handBackError, setHandBackError] = useState<string | null>(null);
   // Bumped to show a change to what this phone remembers about handovers.
   const [, setHandoverNote] = useState(0);
 
@@ -87,7 +96,33 @@ export default function BibleStudyProfilePage() {
   }
 
   const handedOver = getHandedOver(study.id);
-  const covering = getCovering(study.id);
+  // Recorded on the study itself; the phone's own note covers older ones.
+  const remembered = getCovering(study.id);
+  const covering =
+    readCovering(study.covering) ??
+    (remembered && {
+      owner_study_id: remembered.ownerStudyId,
+      from: remembered.from,
+      person: remembered.person,
+      end: remembered.end,
+      person_was_created: remembered.personWasCreated === true,
+    });
+  const removePerson = covering ? shouldRemovePerson(study, covering, bibleStudies) : false;
+
+  const handBack = async () => {
+    setHandingBack(false);
+    setSendingUpdate(false);
+    setHandBackError(null);
+    try {
+      await removeCoveredStudy(study.id, removePerson);
+      clearCovering(study.id);
+      router.replace("/bible-studies?deleted=1");
+    } catch (e) {
+      setHandBackError(
+        e instanceof Error && e.message ? e.message : "Could not remove it. Please try again."
+      );
+    }
+  };
 
   const pct = studyProgressPercent(study);
   // The study's appointment as the rest of the app sees it (Calendar, Home):
@@ -257,9 +292,22 @@ export default function BibleStudyProfilePage() {
           <p className="text-sm text-emerald-950">
             You are covering this study for {covering.from} until {formatDisplayDate(covering.end)}.
           </p>
-          <Button size="sm" onClick={() => setSendingUpdate(true)}>
-            Send an update to {covering.from}
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" onClick={() => setSendingUpdate(true)}>
+              Send an update to {covering.from}
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              className="text-rose-700"
+              onClick={() => setHandingBack(true)}
+            >
+              Hand back and remove from my app
+            </Button>
+          </div>
+          {handBackError && (
+            <p className="rounded-xl bg-rose-50 px-3 py-2 text-sm text-rose-700">{handBackError}</p>
+          )}
         </Card>
       )}
 
@@ -390,7 +438,7 @@ export default function BibleStudyProfilePage() {
           onClose={() => setSendingUpdate(false)}
         >
           <HandoverReplyForm
-            studyId={covering.ownerStudyId}
+            studyId={covering.owner_study_id}
             personName={covering.person}
             sendTo={covering.from}
             initial={{
@@ -400,8 +448,33 @@ export default function BibleStudyProfilePage() {
               nextDate: study.next_study_date,
               nextTime: study.next_study_time,
             }}
+            afterSend={
+              <Button
+                variant="ghost"
+                size="sm"
+                className="text-rose-700"
+                onClick={() => {
+                  setSendingUpdate(false);
+                  setHandingBack(true);
+                }}
+              >
+                Sent it? Remove this study from my app
+              </Button>
+            }
           />
         </Sheet>
+      )}
+
+      {covering && (
+        <ConfirmDialog
+          open={handingBack}
+          title={`Hand back to ${covering.from}?`}
+          message={describeHandBack(covering, removePerson)}
+          confirmLabel="Remove for good"
+          danger
+          onConfirm={() => void handBack()}
+          onCancel={() => setHandingBack(false)}
+        />
       )}
 
       <ConfirmDialog

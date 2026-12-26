@@ -12,6 +12,7 @@
 
 import { format, parseISO } from "date-fns";
 import { parseLessonNumber } from "@/lib/bible-study";
+import { findPersonMatches } from "@/lib/person-match";
 import type {
   BibleStudy,
   BibleStudyFormData,
@@ -635,4 +636,126 @@ export function locateHandoverLink(text: string): { path: string; kind: "handove
     return { path: `${REPLY_PATH}#${token}`, kind: "reply" };
   }
   return null;
+}
+
+// ------------------------------------------------- handing a study back
+
+/** What a covered study remembers about whose it is (bible_studies.covering). */
+export interface StudyCovering {
+  /** The other person's id for the study, needed to send an update back. */
+  owner_study_id: string;
+  from: string;
+  person: string;
+  end: string;
+  /** True only when the student was added to this account for the handover. */
+  person_was_created: boolean;
+}
+
+export function readCovering(value: unknown): StudyCovering | null {
+  if (!value || typeof value !== "object") return null;
+  const v = value as Record<string, unknown>;
+  const ownerStudyId = typeof v.owner_study_id === "string" && UUID.test(v.owner_study_id) ? v.owner_study_id : null;
+  const from = text(v.from, 80);
+  const person = text(v.person, 80);
+  const end = isoDate(v.end);
+  if (!ownerStudyId || !from || !person || !end) return null;
+  return {
+    owner_study_id: ownerStudyId,
+    from,
+    person,
+    end,
+    // Anything other than a clear "yes" keeps the person.
+    person_was_created: v.person_was_created === true,
+  };
+}
+
+/**
+ * Whether handing a study back should delete the student too, or only the
+ * study. The student goes only if the handover is what put them there and
+ * this account has no other study with them.
+ */
+export function shouldRemovePerson(
+  study: Pick<BibleStudy, "id" | "person_id">,
+  covering: StudyCovering,
+  studies: Pick<BibleStudy, "id" | "person_id">[]
+): boolean {
+  return (
+    covering.person_was_created &&
+    !studies.some((s) => s.id !== study.id && s.person_id === study.person_id)
+  );
+}
+
+/** The words shown before anything is deleted. */
+export function describeHandBack(covering: StudyCovering, removePerson: boolean): string {
+  const sendFirst = `Make sure you have sent your update to ${covering.from} first.`;
+  return removePerson
+    ? `This deletes ${covering.person} and everything recorded about them in your app, including your own notes, visits and reminders. It cannot be undone. ${sendFirst}`
+    : `This deletes only the study you covered, with your notes on it. ${covering.person} stays in your people, because they were not added just for this handover. It cannot be undone. ${sendFirst}`;
+}
+
+// ------------------------------------------------- is this a study I already have?
+
+export interface SameStudy {
+  study: BibleStudy;
+  person: Person;
+}
+
+/**
+ * The studies of this account that what came in may be about, best first, so
+ * the person can be asked "is this the same Ronald?" instead of getting a
+ * second copy. Never decided for them. The study's own id wins outright;
+ * otherwise the names have to match (exactly or nearly), a study that is still
+ * going comes before a finished one, and the same publication before another.
+ */
+export function findSameStudies(
+  about: { studyId: string; name: string | null; publication?: string },
+  people: Person[],
+  studies: BibleStudy[]
+): SameStudy[] {
+  const byId = studies.find((s) => s.id === about.studyId);
+  if (byId) {
+    const person = byId.person ?? people.find((p) => p.id === byId.person_id);
+    return person ? [{ study: byId, person }] : [];
+  }
+  if (!about.name) return [];
+  const matches = findPersonMatches(people, about.name);
+  const found: (SameStudy & { rank: number })[] = [];
+  matches.forEach((match, order) => {
+    for (const study of studies) {
+      if (study.person_id !== match.person.id) continue;
+      const rank =
+        order * 10 +
+        (study.status === "completed" ? 4 : 0) +
+        (about.publication && study.publication !== about.publication ? 2 : 0);
+      found.push({ study, person: match.person, rank });
+    }
+  });
+  return found.sort((a, b) => a.rank - b.rank).map(({ study, person }) => ({ study, person }));
+}
+
+/** What a handover says, as an update to a study this account already has. */
+export function handoverAsReply(h: Handover, studyId: string, today: string): Reply {
+  return {
+    v: HANDOVER_VERSION,
+    kind: "reply",
+    studyId,
+    person: h.person.name,
+    by: h.from,
+    lessonNumber: h.study.lessonNumber,
+    lesson: h.study.lesson,
+    status: h.study.status,
+    nextDate: h.study.nextDate,
+    nextTime: h.study.nextTime,
+    note: null,
+    at: today,
+  };
+}
+
+/** True when a study already says what the handover says, so there is nothing to add. */
+export function studyIsUpToDate(study: BibleStudy, h: Handover): boolean {
+  return (
+    study.current_lesson_number === h.study.lessonNumber &&
+    study.status === h.study.status &&
+    (!h.study.nextDate || study.next_study_date === h.study.nextDate)
+  );
 }

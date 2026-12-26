@@ -32,6 +32,13 @@ export interface Covering {
   from: string;
   person: string;
   end: string;
+  personWasCreated?: boolean;
+}
+
+export function clearCovering(myStudyId: string) {
+  const all = read<Record<string, Covering>>(COVERING_KEY, {});
+  delete all[myStudyId];
+  write(COVERING_KEY, all);
 }
 
 export function saveCovering(myStudyId: string, info: Covering) {

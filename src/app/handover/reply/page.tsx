@@ -10,6 +10,7 @@ import { useApp } from "@/lib/app-context";
 import {
   STATUS_WORDS,
   decodeReply,
+  findSameStudies,
   replyToSessionForm,
   type HandoverStatus,
   type Reply,
@@ -32,7 +33,9 @@ function Shell({ children }: { children: ReactNode }) {
 export default function HandoverReplyPage() {
   const hash = useHash();
   const router = useRouter();
-  const { user, loading, bibleStudies } = useApp();
+  const { user, loading, bibleStudies, people } = useApp();
+  // Chosen when the update cannot be matched by its own id.
+  const [chosenId, setChosenId] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
 
   if (hash === null || loading) {
@@ -85,7 +88,31 @@ export default function HandoverReplyPage() {
     );
   }
 
-  const study = bibleStudies.find((s) => s.id === reply.studyId);
+  const study = bibleStudies.find((s) => s.id === (chosenId ?? reply.studyId));
+  const maybe = study
+    ? []
+    : findSameStudies({ studyId: reply.studyId, name: reply.person }, people, bibleStudies).slice(0, 3);
+  if (!study && maybe.length) {
+    return (
+      <Shell>
+        <h1 className="font-display text-2xl font-bold text-stone-900">Update from {reply.by}</h1>
+        <p className="text-sm text-stone-600">
+          Is this about your study with {maybe[0].person.name}? Choose it to add the update there.
+        </p>
+        {maybe.map(({ study: mine, person }) => (
+          <Button key={mine.id} className="w-full" onClick={() => setChosenId(mine.id)}>
+            Yes, {person.name}: lesson {mine.current_lesson_number}, {mine.publication}
+          </Button>
+        ))}
+        <Link
+          href="/bible-studies"
+          className="inline-flex min-h-11 w-full items-center justify-center text-sm font-medium text-stone-600 underline"
+        >
+          No, none of these
+        </Link>
+      </Shell>
+    );
+  }
   if (!study) {
     return (
       <Shell>

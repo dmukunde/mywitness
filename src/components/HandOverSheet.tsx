@@ -124,7 +124,8 @@ export function HandOverSheet({
         </div>
         <p className="rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-900">
           The link holds {person.name}&apos;s details. Only send it to the person who will
-          cover the study, and not to a group. Anyone who has the link can read it.
+          cover the study, and not to a group. Anyone who has the link can read it. When they hand
+          back, they can remove the study from their app.
         </p>
         {error && <p className="rounded-xl bg-rose-50 px-3 py-2 text-sm text-rose-700">{error}</p>}
         <Button className="w-full" onClick={() => void share()}>

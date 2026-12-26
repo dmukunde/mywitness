@@ -12,8 +12,13 @@ import { useApp } from "@/lib/app-context";
 import {
   STATUS_WORDS,
   decodeHandover,
+  findSameStudies,
+  handoverAsReply,
+  replyToSessionForm,
+  studyIsUpToDate,
   handoverHasEnded,
   handoverToStudyForm,
+  readCovering,
   type Handover,
 } from "@/lib/handover";
 import { findCoveringByOwnerStudy, saveCovering, stashPendingLink } from "@/lib/handover-store";
@@ -66,14 +71,54 @@ export default function HandoverPage() {
 
 function HandoverView({ handover: h, hash }: { handover: Handover; hash: string }) {
   const router = useRouter();
-  const { user, loading, people, displayName, savePerson, saveBibleStudy } = useApp();
+  const {
+    user,
+    loading,
+    people,
+    bibleStudies,
+    displayName,
+    savePerson,
+    saveBibleStudy,
+    saveStudySession,
+    updateBibleStudyStatus,
+    markStudyCovering,
+  } = useApp();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sameName, setSameName] = useState<Person | null>(null);
   const [copied, setCopied] = useState(false);
+  // Set once they say it is someone else, so a second study may be made.
+  const [notSame, setNotSame] = useState(false);
 
-  const added = findCoveringByOwnerStudy(h.studyId);
+  const remembered = findCoveringByOwnerStudy(h.studyId);
+  const added =
+    bibleStudies.find((s) => readCovering(s.covering)?.owner_study_id === h.studyId)?.id ??
+    bibleStudies.find((s) => s.id === remembered)?.id ??
+    null;
   const ended = handoverHasEnded(h, todayISO());
+  const same = notSame
+    ? []
+    : findSameStudies(
+        { studyId: h.studyId, name: h.person.name, publication: h.study.publication },
+        people,
+        bibleStudies
+      ).slice(0, 3);
+
+  const updateMine = async (study: (typeof bibleStudies)[number]) => {
+    setError(null);
+    setBusy(true);
+    try {
+      const reply = handoverAsReply(h, study.id, todayISO());
+      const { study: saved } = await saveStudySession(replyToSessionForm(reply, study));
+      if (saved.status !== reply.status) await updateBibleStudyStatus(study.id, reply.status);
+      router.push(`/bible-studies/${study.id}`);
+    } catch (e) {
+      setError(
+        e instanceof Error && e.message ? e.message : "Could not update your study. Please try again."
+      );
+      setBusy(false);
+    }
+  };
 
   const addToMine = async (choice?: { useExisting?: Person; newPerson?: boolean }) => {
     setError(null);
@@ -96,12 +141,32 @@ function HandoverView({ handover: h, hash }: { handover: Handover; hash: string 
           },
           { confirmedDistinct: Boolean(choice?.newPerson) }
         ));
-      const study = await saveBibleStudy(handoverToStudyForm(h, person.id));
+      // Someone already in their people keeps their own place and map pin.
+      const form = handoverToStudyForm(h, person.id);
+      const study = await saveBibleStudy(
+        choice?.useExisting
+          ? {
+              ...form,
+              general_location: person.general_location || form.general_location,
+              location_lat: person.location_lat ?? null,
+              location_lng: person.location_lng ?? null,
+            }
+          : form
+      );
+      const personWasCreated = !choice?.useExisting;
       saveCovering(study.id, {
         ownerStudyId: h.studyId,
         from: h.from,
         person: h.person.name,
         end: h.end,
+        personWasCreated,
+      });
+      await markStudyCovering(study.id, {
+        owner_study_id: h.studyId,
+        from: h.from,
+        person: h.person.name,
+        end: h.end,
+        person_was_created: personWasCreated,
       });
       router.push(`/bible-studies/${study.id}`);
     } catch (e) {
@@ -119,6 +184,57 @@ function HandoverView({ handover: h, hash }: { handover: Handover; hash: string 
     router.push("/login");
   };
 
+  // After the last day the student's details are no longer shown or added.
+  // (They are still inside the link, which cannot be switched off.)
+  if (ended) {
+    return (
+      <Shell>
+        <div>
+          <p className="text-sm font-medium text-emerald-800">Bible study handover</p>
+          <h1 className="font-display text-2xl font-bold text-stone-900">
+            This handover ended on {day(h.end)}
+          </h1>
+          <p className="mt-1 text-sm text-stone-600">
+            The student&apos;s details are no longer shown. If you are still covering, ask {h.from}{" "}
+            for a new link.
+          </p>
+        </div>
+        {added && (
+          <Card className="space-y-3">
+            <p className="text-sm text-stone-600">
+              You added this study to your app. Open it to hand it back and remove it.
+            </p>
+            <Link
+              href={`/bible-studies/${added}`}
+              className="inline-flex min-h-11 w-full items-center justify-center rounded-2xl bg-emerald-700 px-4 font-medium text-white"
+            >
+              Open it
+            </Link>
+          </Card>
+        )}
+        <Card className="space-y-3">
+          <div>
+            <p className="font-medium text-stone-900">Tell {h.from} where things got to</p>
+            <p className="text-sm text-stone-600">
+              It opens your messages with an update ready to send.
+            </p>
+          </div>
+          <HandoverReplyForm
+            key={displayName}
+            studyId={h.studyId}
+            personName={null}
+            sendTo={h.from}
+            initial={{
+              by: displayName,
+              lessonNumber: h.study.lessonNumber,
+              status: h.study.status,
+            }}
+          />
+        </Card>
+      </Shell>
+    );
+  }
+
   return (
     <Shell>
       <div>
@@ -130,12 +246,6 @@ function HandoverView({ handover: h, hash }: { handover: Handover; hash: string 
           Covering {day(h.start)} to {day(h.end)}
         </p>
       </div>
-
-      {ended && (
-        <p className="rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-900">
-          This handover ended on {day(h.end)}. Check with {h.from} before visiting.
-        </p>
-      )}
 
       <Card className="space-y-3">
         <div>
@@ -187,6 +297,42 @@ function HandoverView({ handover: h, hash }: { handover: Handover; hash: string 
                 Open it
               </Link>
             </>
+          ) : same.length ? (
+            <div className="space-y-2">
+              <p className="text-sm text-stone-700">
+                Is this the same {same[0].person.name} you already study with? Updating your study
+                avoids having it twice.
+              </p>
+              {same.map(({ study, person }) =>
+                studyIsUpToDate(study, h) ? (
+                  <Link
+                    key={study.id}
+                    href={`/bible-studies/${study.id}`}
+                    className="inline-flex min-h-11 w-full items-center justify-center rounded-2xl bg-emerald-700 px-4 text-center font-medium text-white"
+                  >
+                    {person.name} is already up to date: open it
+                  </Link>
+                ) : (
+                  <Button
+                    key={study.id}
+                    className="w-full"
+                    disabled={busy}
+                    onClick={() => void updateMine(study)}
+                  >
+                    Yes, update {person.name}: lesson {study.current_lesson_number} to{" "}
+                    {h.study.lessonNumber}
+                  </Button>
+                )
+              )}
+              <Button
+                variant="secondary"
+                className="w-full"
+                disabled={busy}
+                onClick={() => setNotSame(true)}
+              >
+                No, this is a different person or study
+              </Button>
+            </div>
           ) : sameName ? (
             <div className="space-y-2">
               <p className="text-sm text-stone-700">

@@ -69,6 +69,7 @@ import {
 } from "@/lib/offline/errors";
 import { buildPersonInsert, buildPersonUpdate, withDetails } from "@/lib/offline/person-changes";
 import { removePersonFromDemoData } from "@/lib/person-delete";
+import type { StudyCovering } from "@/lib/handover";
 import {
   buildCancel,
   buildVisitCreate,
@@ -239,6 +240,13 @@ interface AppContextValue {
   restorePerson: (id: string) => Promise<void>;
   /** Permanently deletes an ARCHIVED person and everything recorded about them. Needs internet. */
   deletePersonPermanently: (id: string) => Promise<void>;
+  /** Records on a study that it is being covered for someone else. */
+  markStudyCovering: (studyId: string, covering: StudyCovering) => Promise<void>;
+  /**
+   * Hands a covered study back: deletes it for good, and the student too when
+   * the handover is what added them. Needs internet.
+   */
+  removeCoveredStudy: (studyId: string, removePerson: boolean) => Promise<void>;
   /** Moves everything from `mergeId` onto `keepId`; returns the merge record (for undo). */
   mergePeople: (keepId: string, mergeId: string) => Promise<string>;
   undoMerge: (logId: string) => Promise<void>;
@@ -2343,6 +2351,88 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [applyDemo, demoMode, refresh]
   );
 
+  const markStudyCovering = useCallback(
+    async (studyId: string, covering: StudyCovering) => {
+      if (demoMode) {
+        const data = loadDemoData();
+        data.bibleStudies = data.bibleStudies.map((s) =>
+          s.id === studyId ? { ...s, covering } : s
+        );
+        saveDemoData(data);
+        applyDemo(data);
+        return;
+      }
+      const { error } = await createClient()
+        .from("bible_studies")
+        .update({ covering })
+        .eq("id", studyId);
+      // Without migration 022 the phone's own note still works.
+      if (error) console.warn("Could not record the covering on the study:", error.message);
+      await refresh();
+    },
+    [applyDemo, demoMode, refresh]
+  );
+
+  const removeCoveredStudy = useCallback(
+    async (studyId: string, removePerson: boolean) => {
+      const study = bibleStudies.find((s) => s.id === studyId);
+      if (!study) return;
+      const audio = studySessions
+        .filter((s) => s.bible_study_id === studyId && s.audio_path)
+        .map((s) => s.audio_path as string);
+
+      if (demoMode) {
+        const data = loadDemoData();
+        if (removePerson) {
+          removePersonFromDemoData(data, study.person_id);
+        } else {
+          data.bibleStudies = data.bibleStudies.filter((s) => s.id !== studyId);
+          data.studySessions = data.studySessions.filter((s) => s.bible_study_id !== studyId);
+          data.ministryEvents = data.ministryEvents.filter((e) => e.bible_study_id !== studyId);
+        }
+        saveDemoData(data);
+        applyDemo(data);
+        return;
+      }
+      if ((outboxRef.current?.all().length ?? 0) > 0) {
+        throw new Error(
+          "You have changes waiting to be sent. Wait until they have been sent (when you have signal), then try again."
+        );
+      }
+      const supabase = createClient();
+      try {
+        if (removePerson) {
+          // Deleting for good is only allowed for an archived person.
+          await archivePerson(study.person_id);
+          await deletePersonPermanently(study.person_id);
+        } else {
+          // Sessions and the calendar entry go with the study.
+          const { error } = await supabase.from("bible_studies").delete().eq("id", studyId);
+          if (error) throw error;
+          await refresh();
+        }
+      } catch (e) {
+        if (isNetworkError(e)) {
+          throw new Error("Handing back needs internet. Please try again when you have signal.");
+        }
+        throw e;
+      }
+      if (audio.length) {
+        const { error } = await supabase.storage.from("conversation-audio").remove(audio);
+        if (error) console.warn("Could not remove study voice files:", error.message);
+      }
+    },
+    [
+      applyDemo,
+      archivePerson,
+      bibleStudies,
+      deletePersonPermanently,
+      demoMode,
+      refresh,
+      studySessions,
+    ]
+  );
+
   const mergePeople = useCallback(
     async (keepId: string, mergeId: string) => {
       if (demoMode) {
@@ -3997,6 +4087,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     archivedPeople,
     restorePerson,
     deletePersonPermanently,
+    markStudyCovering,
+    removeCoveredStudy,
     mergePeople,
     undoMerge,
     personalReminders,

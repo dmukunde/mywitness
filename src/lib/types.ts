@@ -271,6 +271,8 @@ export interface BibleStudy {
   source_return_visit_id: string | null;
   /** Soft-delete — independent of `status`; null unless the user deleted the study. */
   archived_at: string | null;
+  /** Set only on a study covered for someone else (read it with `readCovering`). */
+  covering?: unknown;
   is_demo: boolean;
   created_at: string;
   updated_at: string;

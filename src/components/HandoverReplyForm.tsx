@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Button, Input, Select, TimeField, Textarea } from "@/components/ui";
 import { replyLink, replyMessage, type HandoverStatus, type Reply } from "@/lib/handover";
 import { copyText, shareText } from "@/lib/share";
@@ -16,11 +16,14 @@ export function HandoverReplyForm({
   personName,
   sendTo,
   initial,
+  afterSend,
 }: {
   studyId: string;
   personName: string | null;
   /** Who the update is for, for the button. */
   sendTo: string;
+  /** Shown once the message has been prepared, for what to do next. */
+  afterSend?: ReactNode;
   initial: {
     by?: string;
     lessonNumber: number;
@@ -128,6 +131,7 @@ export function HandoverReplyForm({
           <Button variant="secondary" size="sm" onClick={() => void copy()}>
             {copied ? "Copied" : "Copy the message"}
           </Button>
+          {afterSend}
         </div>
       )}
     </div>
