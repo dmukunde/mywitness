@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { createPortal } from "react-dom";
-import { ExternalLink, Loader2, MapPin, MapPinCheck, MapPinOff } from "lucide-react";
+import { CircleCheck, ExternalLink, Loader2, MapPin, MapPinOff } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, TextareaHTMLAttributes, SelectHTMLAttributes } from "react";
 
@@ -237,18 +237,27 @@ export function LocationField({
       />
 
       {onCoordsChange && (
-        <div className="flex flex-wrap items-center gap-3 pt-0.5 text-xs">
+        <div className="pt-0.5">
           {coords ? (
-            <>
-              <span className="inline-flex items-center gap-1 font-medium text-emerald-700">
-                <MapPinCheck className="h-3.5 w-3.5" />
+            <div className="flex flex-wrap items-center gap-x-4 text-sm">
+              <span className="inline-flex min-h-10 items-center gap-1.5 font-medium text-emerald-700">
+                <CircleCheck className="h-4 w-4" aria-hidden="true" />
                 Location pinned
               </span>
+              <button
+                type="button"
+                onClick={captureLocation}
+                disabled={capturing}
+                className="inline-flex min-h-10 items-center gap-1 font-semibold text-emerald-800 underline decoration-emerald-200 underline-offset-2 disabled:opacity-60"
+              >
+                {capturing && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                {capturing ? "Updating…" : "Update"}
+              </button>
               <a
                 href={mapsUrlFor(coords)}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 font-medium text-emerald-800 underline decoration-emerald-200 underline-offset-2"
+                className="inline-flex min-h-10 items-center gap-1 text-stone-600 hover:text-stone-800"
               >
                 <ExternalLink className="h-3.5 w-3.5" />
                 Reopen in Maps
@@ -256,23 +265,23 @@ export function LocationField({
               <button
                 type="button"
                 onClick={() => onCoordsChange(null)}
-                className="inline-flex items-center gap-1 text-stone-500 hover:text-stone-700"
+                className="inline-flex min-h-10 items-center gap-1 text-stone-500 hover:text-stone-700"
               >
                 <MapPinOff className="h-3.5 w-3.5" />
                 Remove
               </button>
-            </>
+            </div>
           ) : (
             <button
               type="button"
               onClick={captureLocation}
               disabled={capturing}
-              className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-sky-600 px-4 text-base font-semibold text-white shadow-sm transition hover:bg-sky-700 disabled:opacity-60"
+              className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-2xl border border-emerald-600 bg-white px-4 text-sm font-semibold text-emerald-700 transition hover:bg-emerald-50 disabled:opacity-60"
             >
               {capturing ? (
-                <Loader2 className="h-5 w-5 animate-spin" />
+                <Loader2 className="h-4 w-4 animate-spin" />
               ) : (
-                <MapPin className="h-5 w-5" />
+                <MapPin className="h-4 w-4" />
               )}
               {capturing ? "Getting location…" : "Pin my current location"}
             </button>

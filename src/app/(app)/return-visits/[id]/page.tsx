@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRouteParams } from "@/hooks/useRouteParams";
 import { useState } from "react";
+import { MapPin } from "lucide-react";
 import { useApp } from "@/lib/app-context";
 import {
   Button,
@@ -224,8 +225,9 @@ export default function ReturnVisitPrepPage() {
             href={`https://www.google.com/maps/search/?api=1&query=${person.location_lat},${person.location_lng}`}
             target="_blank"
             rel="noopener noreferrer"
-            className="-mt-2 inline-flex text-xs font-medium text-emerald-800 underline decoration-emerald-200 underline-offset-2"
+            className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-2xl border border-emerald-600 bg-white px-4 text-sm font-semibold text-emerald-700 transition hover:bg-emerald-50"
           >
+            <MapPin className="h-4 w-4" aria-hidden="true" />
             Reopen pinned location in Maps
           </a>
         )}

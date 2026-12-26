@@ -89,6 +89,11 @@ export default function NewPersonPage() {
         const fill: Partial<typeof existing> = {};
         if (!existing.phone_number && phone) fill.phone_number = phone;
         if (!existing.general_location && location) fill.general_location = location;
+        // The typed place and the pin are separate: keep each if they have none.
+        if (coords && existing.location_lat == null && existing.location_lng == null) {
+          fill.location_lat = coords.lat;
+          fill.location_lng = coords.lng;
+        }
         if (!existing.area_id && areaId) fill.area_id = areaId;
         if (days.length && daysOf(existing).length === 0) fill.ministry_days = days;
         if (notes.trim()) fill.current_discussion_theme = notes.trim();
