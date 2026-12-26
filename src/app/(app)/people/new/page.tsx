@@ -36,11 +36,7 @@ export default function NewPersonPage() {
   const [areaName, setAreaName] = useState("");
   const [days, setDays] = useState<MinistryDay[]>([]);
   const [phone, setPhone] = useState("");
-  const [preferredTime, setPreferredTime] = useState("");
-  const [firstMet, setFirstMet] = useState(todayISO());
   const [interest, setInterest] = useState<InterestLevel | "">("");
-  const [theme, setTheme] = useState("");
-  const [questions, setQuestions] = useState("");
   const [notes, setNotes] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -81,11 +77,9 @@ export default function NewPersonPage() {
         area_id: areaId,
         ministry_days: days,
         phone_number: phone || null,
-        preferred_contact_time: preferredTime || null,
-        first_met_date: firstMet || todayISO(),
+        // Met today; the date and other details can be added later with Edit.
+        first_met_date: todayISO(),
         interest_level: interest || "unknown",
-        current_discussion_theme: theme || null,
-        key_questions: questions || null,
         private_notes: notes || null,
         },
         {
@@ -127,17 +121,6 @@ export default function NewPersonPage() {
         placeholder="0772 123456"
         hint="Used for the Call and WhatsApp buttons on this person's profile. It is not added to your phone's contacts."
       />
-      <Input
-        label="Preferred contact or visit time"
-        value={preferredTime}
-        onChange={(e) => setPreferredTime(e.target.value)}
-      />
-      <Input
-        label="First met date"
-        type="date"
-        value={firstMet}
-        onChange={(e) => setFirstMet(e.target.value)}
-      />
       <Select
         label="Interest level"
         value={interest}
@@ -150,16 +133,6 @@ export default function NewPersonPage() {
           </option>
         ))}
       </Select>
-      <Input
-        label="Current discussion theme"
-        value={theme}
-        onChange={(e) => setTheme(e.target.value)}
-      />
-      <Textarea
-        label="Key questions"
-        value={questions}
-        onChange={(e) => setQuestions(e.target.value)}
-      />
       <Textarea
         label="Private notes"
         value={notes}

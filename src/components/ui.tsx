@@ -226,16 +226,15 @@ export function LocationField({
           {label}
         </span>
       )}
-      <div className="relative">
-        <MapPin className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-stone-400" />
-        <input
-          type="text"
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
-          placeholder={placeholder || "Landmark, village, or meeting place"}
-          className="w-full rounded-xl border border-stone-200 bg-white py-3 pl-10 pr-3.5 text-base text-stone-900 outline-none transition focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20"
-        />
-      </div>
+      {/* No icon inside the box: people took it for the button that pins the spot. */}
+      <input
+        type="text"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        aria-label={label || "Location"}
+        placeholder={placeholder || "Landmark, village, or meeting place"}
+        className="w-full rounded-xl border border-stone-200 bg-white px-3.5 py-3 text-base text-stone-900 outline-none transition focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20"
+      />
 
       {onCoordsChange && (
         <div className="flex flex-wrap items-center gap-3 pt-0.5 text-xs">
@@ -268,14 +267,14 @@ export function LocationField({
               type="button"
               onClick={captureLocation}
               disabled={capturing}
-              className="inline-flex items-center gap-1 font-medium text-emerald-800 disabled:opacity-60"
+              className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-sky-600 px-4 text-base font-semibold text-white shadow-sm transition hover:bg-sky-700 disabled:opacity-60"
             >
               {capturing ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                <Loader2 className="h-5 w-5 animate-spin" />
               ) : (
-                <MapPin className="h-3.5 w-3.5" />
+                <MapPin className="h-5 w-5" />
               )}
-              {capturing ? "Getting location…" : "Use current location"}
+              {capturing ? "Getting location…" : "Pin my current location"}
             </button>
           )}
         </div>

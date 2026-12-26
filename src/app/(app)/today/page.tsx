@@ -47,7 +47,9 @@ function TodayInner() {
 
   const savedBanner =
     !dismissedBanner && searchParams.get("saved") === "1"
-      ? "Conversation saved. Your return visit is on the dashboard."
+      ? searchParams.get("visit") === "1"
+        ? "Conversation saved. Your return visit is on the dashboard."
+        : "Conversation saved."
       : null;
 
   // Everything scheduled comes from the same derived activity list that

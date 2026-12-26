@@ -46,7 +46,8 @@ function NewConversationInner() {
     // conversation rather than inserting a duplicate.
     submissionId.current ??= crypto.randomUUID();
     await saveConversation({ ...form, client_id: submissionId.current });
-    router.replace("/today?saved=1");
+    const visit = form.schedule_return_visit && form.promised_follow_up_date.trim();
+    router.replace(visit ? "/today?saved=1&visit=1" : "/today?saved=1");
   };
 
   return (

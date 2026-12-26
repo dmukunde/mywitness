@@ -18,11 +18,9 @@ import {
   AlertCircle,
 } from "lucide-react";
 import { ConversationForm } from "@/components/ConversationForm";
+import { joinTopicAndQuestions, simplifyNotes } from "@/lib/conversation-notes";
 import { Button, Card, PageHeader } from "@/components/ui";
-import {
-  ScriptureBadgeList,
-  TopicBadge,
-} from "@/components/badges";
+import { TopicBadge } from "@/components/badges";
 import { InterestBadge } from "@/components/InterestBadge";
 import { useApp } from "@/lib/app-context";
 import { useVoiceRecorder, type RecorderStatus } from "@/hooks/useVoiceRecorder";
@@ -37,7 +35,6 @@ import {
 import {
   formatDisplayDate,
   getNextSaturdayAfternoon,
-  parseScriptures,
   scripturesToString,
   todayISO,
 } from "@/lib/utils";
@@ -197,7 +194,8 @@ function RecordConversationInner() {
     setError(null);
   };
 
-  const onSubmit = async (typed: ConversationFormData) => {
+  const onSubmit = async (given: ConversationFormData) => {
+    const typed = simplifyNotes(given);
     setSaving(true);
     try {
       let data = typed;
@@ -221,7 +219,8 @@ function RecordConversationInner() {
       if (rvId) {
         router.replace(`/return-visits/${rvId}`);
       } else {
-        router.replace(`/today?saved=1`);
+        const visit = data.schedule_return_visit && data.promised_follow_up_date.trim();
+        router.replace(visit ? "/today?saved=1&visit=1" : "/today?saved=1");
       }
     } catch (err) {
       setSaving(false);
@@ -299,50 +298,13 @@ function RecordConversationInner() {
             value={form.general_location}
             uncertain={uncertainFields.includes("general_location")}
           />
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-wide text-stone-400">
-              Main discussion topic
-              {uncertainFields.includes("main_discussion_topic") && (
-                <span className="ml-2 font-medium normal-case text-amber-700">
-                  Please confirm
-                </span>
-              )}
-            </p>
-            {form.main_topic ? (
-              <div className="mt-2">
-                <TopicBadge topic={form.main_topic} />
-              </div>
-            ) : (
-              <p className="mt-1 text-sm text-stone-400">—</p>
-            )}
-          </div>
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-wide text-stone-400">
-              Scriptures discussed
-              {uncertainFields.includes("scriptures_discussed") && (
-                <span className="ml-2 font-medium normal-case text-amber-700">
-                  Please confirm
-                </span>
-              )}
-            </p>
-            {form.scriptures.trim() ? (
-              <ScriptureBadgeList
-                className="mt-2"
-                references={parseScriptures(form.scriptures)}
-              />
-            ) : (
-              <p className="mt-1 text-sm text-stone-400">—</p>
-            )}
-          </div>
           <SummaryRow
-            label="Questions raised"
-            value={form.questions_asked}
-            uncertain={uncertainFields.includes("questions_raised")}
-          />
-          <SummaryRow
-            label="Materials shared"
-            value={form.publications_shared}
-            uncertain={uncertainFields.includes("materials_shared")}
+            label="Topic and questions"
+            value={joinTopicAndQuestions(form.main_topic, form.questions_asked)}
+            uncertain={
+              uncertainFields.includes("main_discussion_topic") ||
+              uncertainFields.includes("questions_raised")
+            }
           />
           <SummaryRow
             label="Proposed return visit"

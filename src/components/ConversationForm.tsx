@@ -17,6 +17,7 @@ import {
   type InterestLevel,
   type Person,
 } from "@/lib/types";
+import { joinTopicAndQuestions, simplifyNotes } from "@/lib/conversation-notes";
 
 interface ConversationFormProps {
   initial?: Partial<ConversationFormData>;
@@ -39,9 +40,14 @@ export function ConversationForm({
   onSubmit,
   onCancel,
 }: ConversationFormProps) {
-  const [form, setForm] = useState<ConversationFormData>({
-    ...EMPTY_CONVERSATION_FORM,
-    ...initial,
+  const [form, setForm] = useState<ConversationFormData>(() => {
+    const start = { ...EMPTY_CONVERSATION_FORM, ...initial };
+    // One box holds both, so a voice note's questions show in it too.
+    return {
+      ...start,
+      main_topic: joinTopicAndQuestions(start.main_topic, start.questions_asked),
+      questions_asked: "",
+    };
   });
   const [saving, setSaving] = useState(false);
   const inFlight = useRef(false);
@@ -70,7 +76,7 @@ export function ConversationForm({
         schedule || Boolean(form.promised_follow_up_date.trim());
       const result = await onSubmit(
         {
-          ...form,
+          ...simplifyNotes(form),
           person_name:
             form.person_name ||
             people.find((p) => p.id === form.person_id)?.name ||
@@ -180,47 +186,11 @@ export function ConversationForm({
         }}
       />
 
-      <Input
-        label="How the person was met"
-        value={form.how_met}
-        onChange={(e) => update("how_met", e.target.value)}
-        hint={hint("how_met")}
-      />
-
-      <Input
-        label="Main topic discussed"
+      <Textarea
+        label="What you talked about, and any questions"
         value={form.main_topic}
         onChange={(e) => update("main_topic", e.target.value)}
-        hint={hint("main_topic")}
-      />
-
-      <Input
-        label="Scriptures discussed"
-        value={form.scriptures}
-        onChange={(e) => update("scriptures", e.target.value)}
-        placeholder="James 1:13; Revelation 21:3, 4"
-        hint={hint("scriptures")}
-      />
-
-      <Textarea
-        label="Questions the person asked"
-        value={form.questions_asked}
-        onChange={(e) => update("questions_asked", e.target.value)}
-        hint={hint("questions_asked")}
-      />
-
-      <Textarea
-        label="Concerns or circumstances"
-        value={form.concerns_circumstances}
-        onChange={(e) => update("concerns_circumstances", e.target.value)}
-        hint={hint("concerns_circumstances")}
-      />
-
-      <Input
-        label="Publications or videos shared"
-        value={form.publications_shared}
-        onChange={(e) => update("publications_shared", e.target.value)}
-        hint={hint("publications_shared")}
+        hint={hint("main_topic") || hint("questions_asked")}
       />
 
       <Select
@@ -267,27 +237,6 @@ export function ConversationForm({
         hint={hint("next_topic")}
       />
 
-      <Textarea
-        label="Action required before next visit"
-        value={form.action_required}
-        onChange={(e) => update("action_required", e.target.value)}
-        hint={hint("action_required")}
-      />
-
-      <Textarea
-        label="Next visit preparation"
-        value={form.next_visit_preparation}
-        onChange={(e) => update("next_visit_preparation", e.target.value)}
-        hint={hint("next_visit_preparation")}
-      />
-
-      <Textarea
-        label="Additional notes"
-        value={form.additional_notes}
-        onChange={(e) => update("additional_notes", e.target.value)}
-        hint={hint("additional_notes")}
-      />
-
       {form.source === "voice" && (
         <label className="flex items-center gap-3 rounded-xl bg-stone-50 px-3 py-3 text-sm text-stone-700">
           <input
@@ -306,7 +255,7 @@ export function ConversationForm({
         </p>
       )}
 
-      <div className="sticky bottom-20 space-y-2 border-t border-stone-100 bg-[#f4f7f5]/95 pt-3 backdrop-blur">
+      <div className="space-y-2 pt-2">
         <Button
           className="w-full"
           disabled={saving}

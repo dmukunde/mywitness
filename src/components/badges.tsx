@@ -103,6 +103,15 @@ export function TopicBadge({
 }) {
   const text = topic.trim();
   if (!text) return null;
+  // The notes box holds the topic and any questions, so it can be a sentence or
+  // two: show that as text, since a label would cut it off.
+  if (text.length > 40) {
+    return (
+      <p className={cn("line-clamp-4 whitespace-pre-wrap text-sm text-stone-700", className)}>
+        {text}
+      </p>
+    );
+  }
   return (
     <Pill tone={tone ?? hashTone(text.toLowerCase())} className={className}>
       {text}
